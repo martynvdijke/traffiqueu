@@ -80,6 +80,7 @@ func newTestApp(t *testing.T, oidc OIDCConfig, places googleapi.PlacesClient) (*
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
+	t.Cleanup(func() { app.traffic.Wait() })
 	if oidc.Enabled {
 		// The OIDC flow itself is covered by dedicated tests; redirect URL is
 		// predictable for these session tests.
@@ -330,6 +331,15 @@ func TestDashboardAndExportsAPI(t *testing.T) {
 		PairSeries []store.PairSeriesPoint `json:"pair_series"`
 		Pairs      []store.PairSummary     `json:"pairs"`
 		RecentRuns []store.Run             `json:"recent_runs"`
+		Status     struct {
+			GoogleAPIConfigured bool       `json:"google_api_configured"`
+			LastRun             *store.Run `json:"last_run"`
+			NextRun             *struct {
+				Direction   string    `json:"direction"`
+				LocalDate   string    `json:"local_date"`
+				ScheduledAt time.Time `json:"scheduled_at"`
+			} `json:"next_run"`
+		} `json:"status"`
 	}
 	decodeJSONBody(t, w, &dash)
 	if dash.Config.ID != cfg.ID || dash.Range.From != "2026-01-05" || dash.Range.To != "2026-01-05" || dash.Range.Timezone != "Europe/Amsterdam" {
@@ -351,6 +361,16 @@ func TestDashboardAndExportsAPI(t *testing.T) {
 	if dash.Pairs[1].Evening.FailedCount != 1 || dash.Pairs[1].Evening.AvgDurationSeconds != nil {
 		t.Fatalf("pair 1 = %+v", dash.Pairs[1])
 	}
+	if dash.Status.GoogleAPIConfigured {
+		t.Fatal("status.google_api_configured = true, want false for test app")
+	}
+	if dash.Status.LastRun == nil || dash.Status.LastRun.Trigger != "schedule" {
+		t.Fatalf("status.last_run = %+v", dash.Status.LastRun)
+	}
+	if dash.Status.NextRun == nil || dash.Status.NextRun.LocalDate == "" || dash.Status.NextRun.ScheduledAt.IsZero() ||
+		(dash.Status.NextRun.Direction != "morning" && dash.Status.NextRun.Direction != "evening") {
+		t.Fatalf("status.next_run = %+v", dash.Status.NextRun)
+	}
 
 	for _, target := range []string{
 		"/api/dashboard?from=nope",
@@ -359,6 +379,9 @@ func TestDashboardAndExportsAPI(t *testing.T) {
 		"/api/export/raw.csv?direction=sideways",
 		"/api/export/raw.csv?status=partial",
 		"/api/export/summary.csv?from=nope",
+		"/api/export/raw.csv?origin_index=0",
+		"/api/export/raw.csv?origin_index=-1&destination_index=0",
+		"/api/export/summary.csv?origin_index=x&destination_index=0",
 	} {
 		w := request(t, app, http.MethodGet, target, "", nil)
 		if w.Code != 400 {
@@ -412,6 +435,135 @@ func TestDashboardAndExportsAPI(t *testing.T) {
 	}
 	if !foundFailedSummary {
 		t.Fatalf("missing failed summary row: %+v", rows)
+	}
+
+	// Pair-filtered raw and summary exports.
+	w = request(t, app, http.MethodGet, "/api/export/raw.csv?config_id="+idStr+"&direction=morning&origin_index=1&destination_index=0", "", nil)
+	if w.Code != 200 {
+		t.Fatalf("pair raw csv = %d %s", w.Code, w.Body.String())
+	}
+	rows, err = csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
+	if err != nil {
+		t.Fatalf("parse pair raw csv: %v", err)
+	}
+	if len(rows) != 2 || rows[1][4] != "Office" || rows[1][5] != "Work" || rows[1][6] != "900" {
+		t.Fatalf("pair raw rows = %+v", rows)
+	}
+	w = request(t, app, http.MethodGet, "/api/export/summary.csv?config_id="+idStr+"&origin_index=0&destination_index=0", "", nil)
+	if w.Code != 200 {
+		t.Fatalf("pair summary csv = %d %s", w.Code, w.Body.String())
+	}
+	rows, err = csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
+	if err != nil {
+		t.Fatalf("parse pair summary csv: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("pair summary rows = %+v, want header + 2 directions", rows)
+	}
+	seenPairs := map[string]bool{}
+	for _, row := range rows[1:] {
+		seenPairs[row[4]+"->"+row[5]] = true
+	}
+	if len(seenPairs) != 2 || !seenPairs["Home->Work"] || !seenPairs["Work->Home"] {
+		t.Fatalf("pair summary rows not filtered to pair 0/0: %+v", rows)
+	}
+}
+
+func TestDuplicatePauseRunNowAndStatus(t *testing.T) {
+	app, _ := newTestApp(t, OIDCConfig{Enabled: false}, nil)
+	// Create original config.
+	w := request(t, app, http.MethodPost, "/api/configs", testConfigBody, nil)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", w.Code, w.Body.String())
+	}
+	var original store.Config
+	decodeJSONBody(t, w, &original)
+	idStr := strconv.FormatInt(original.ID, 10)
+
+	// Duplicate: copies schedule/places, suffix name, starts paused.
+	w = request(t, app, http.MethodPost, "/api/configs/"+idStr+"/duplicate", "", nil)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("duplicate = %d %s", w.Code, w.Body.String())
+	}
+	var dup store.Config
+	decodeJSONBody(t, w, &dup)
+	if dup.ID == original.ID || dup.Name != "Commute (copy)" || dup.Enabled || len(dup.Origins) != 1 || len(dup.Destinations) != 1 || dup.MorningStart != original.MorningStart || dup.IntervalMinutes != original.IntervalMinutes {
+		t.Fatalf("duplicated config = %+v", dup)
+	}
+	if w := request(t, app, http.MethodPost, "/api/configs/99999/duplicate", "", nil); w.Code != 404 {
+		t.Fatalf("duplicate missing = %d", w.Code)
+	}
+
+	// Quick pause/resume partial update preserves everything else.
+	w = request(t, app, http.MethodPut, "/api/configs/"+idStr, `{"enabled":false}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("pause = %d %s", w.Code, w.Body.String())
+	}
+	var paused store.Config
+	decodeJSONBody(t, w, &paused)
+	if paused.Enabled || paused.Name != original.Name || len(paused.Origins) != 1 || paused.IntervalMinutes != original.IntervalMinutes {
+		t.Fatalf("paused config = %+v", paused)
+	}
+	w = request(t, app, http.MethodPut, "/api/configs/"+idStr, `{"enabled":true}`, nil)
+	if w.Code != 200 {
+		t.Fatalf("resume = %d %s", w.Code, w.Body.String())
+	}
+	var resumed store.Config
+	decodeJSONBody(t, w, &resumed)
+	if !resumed.Enabled || resumed.Name != original.Name {
+		t.Fatalf("resumed config = %+v", resumed)
+	}
+
+	// Run now queues both directions as manual runs.
+	w = request(t, app, http.MethodPost, "/api/configs/"+idStr+"/run", "", nil)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("run now = %d %s", w.Code, w.Body.String())
+	}
+	var runResp struct {
+		Runs []store.Run `json:"runs"`
+	}
+	decodeJSONBody(t, w, &runResp)
+	if len(runResp.Runs) != 2 {
+		t.Fatalf("run now runs = %+v", runResp.Runs)
+	}
+	seen := map[string]bool{}
+	for _, r := range runResp.Runs {
+		seen[r.Direction] = true
+		if r.Trigger != "manual" || r.ID == 0 {
+			t.Fatalf("queued run = %+v", r)
+		}
+	}
+	if !seen["morning"] || !seen["evening"] {
+		t.Fatalf("run now directions = %+v", seen)
+	}
+	// Let the background stub executions finish before store cleanup.
+	app.traffic.Wait()
+	if w := request(t, app, http.MethodPost, "/api/configs/99999/run", "", nil); w.Code != 404 {
+		t.Fatalf("run now missing = %d", w.Code)
+	}
+
+	// Dashboard status exposes last run, next run, and API config state.
+	w = request(t, app, http.MethodGet, "/api/dashboard?config_id="+idStr, "", nil)
+	if w.Code != 200 {
+		t.Fatalf("dashboard = %d %s", w.Code, w.Body.String())
+	}
+	var dash struct {
+		Status struct {
+			GoogleAPIConfigured bool       `json:"google_api_configured"`
+			LastRun             *store.Run `json:"last_run"`
+			NextRun             *struct {
+				Direction   string    `json:"direction"`
+				LocalDate   string    `json:"local_date"`
+				ScheduledAt time.Time `json:"scheduled_at"`
+			} `json:"next_run"`
+		} `json:"status"`
+	}
+	decodeJSONBody(t, w, &dash)
+	if dash.Status.GoogleAPIConfigured || dash.Status.LastRun == nil || dash.Status.LastRun.Trigger != "manual" {
+		t.Fatalf("dashboard status = %+v", dash.Status)
+	}
+	if dash.Status.NextRun == nil || dash.Status.NextRun.LocalDate == "" {
+		t.Fatalf("dashboard next_run = %+v", dash.Status.NextRun)
 	}
 }
 

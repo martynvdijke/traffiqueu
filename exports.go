@@ -52,6 +52,23 @@ func parseExportFilter(c *gin.Context) (store.ExportFilter, error) {
 	if f.FromDate != "" && f.ToDate != "" && from.After(to) {
 		return f, errors.New("from must be on or before to")
 	}
+	originRaw := strings.TrimSpace(c.Query("origin_index"))
+	destRaw := strings.TrimSpace(c.Query("destination_index"))
+	if (originRaw == "") != (destRaw == "") {
+		return f, errors.New("origin_index and destination_index must be provided together")
+	}
+	if originRaw != "" {
+		origin, err := strconv.Atoi(originRaw)
+		if err != nil || origin < 0 {
+			return f, errors.New("origin_index must be a non-negative integer")
+		}
+		dest, err := strconv.Atoi(destRaw)
+		if err != nil || dest < 0 {
+			return f, errors.New("destination_index must be a non-negative integer")
+		}
+		f.OriginIndex = &origin
+		f.DestinationIndex = &dest
+	}
 	return f, nil
 }
 

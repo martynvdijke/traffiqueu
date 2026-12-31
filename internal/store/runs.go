@@ -19,6 +19,7 @@ type Run struct {
 	Error       string     `json:"error"`
 	StartedAt   *time.Time `json:"started_at"`
 	FinishedAt  *time.Time `json:"finished_at"`
+	Trigger     string     `json:"trigger"`
 	CreatedAt   time.Time  `json:"-"`
 }
 
@@ -38,10 +39,19 @@ type MeasurementInput struct {
 // The unique (config_id, direction, scheduled_at) constraint makes scheduling
 // idempotent across ticks and process restarts during the same slot minute.
 func (s *Store) CreateRunIfAbsent(ctx context.Context, configID int64, direction string, scheduledAtUTC time.Time, localDate string, createdAt time.Time) (int64, bool, error) {
+	return s.CreateRunIfAbsentWithTrigger(ctx, configID, direction, scheduledAtUTC, localDate, createdAt, "schedule")
+}
+
+// CreateRunIfAbsentWithTrigger inserts a run with an explicit trigger
+// ("schedule" or "manual"), still deduplicating on the slot identity.
+func (s *Store) CreateRunIfAbsentWithTrigger(ctx context.Context, configID int64, direction string, scheduledAtUTC time.Time, localDate string, createdAt time.Time, trigger string) (int64, bool, error) {
+	if trigger != "schedule" && trigger != "manual" {
+		return 0, false, errors.New("invalid run trigger")
+	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO runs (config_id, direction, scheduled_at, local_date, status, error, created_at)
-		VALUES (?, ?, ?, ?, 'running', '', ?)`,
-		configID, direction, formatTime(scheduledAtUTC), localDate, formatTime(createdAt))
+		INSERT OR IGNORE INTO runs (config_id, direction, scheduled_at, local_date, status, error, created_at, trigger)
+		VALUES (?, ?, ?, ?, 'running', '', ?, ?)`,
+		configID, direction, formatTime(scheduledAtUTC), localDate, formatTime(createdAt), trigger)
 	if err != nil {
 		return 0, false, err
 	}
@@ -65,9 +75,9 @@ func (s *Store) GetRun(ctx context.Context, id int64) (Run, error) {
 	var scheduledAt, createdAt string
 	var startedAt, finishedAt sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, config_id, direction, scheduled_at, local_date, status, error, started_at, finished_at, created_at
+		SELECT id, config_id, direction, scheduled_at, local_date, status, error, started_at, finished_at, created_at, trigger
 		FROM runs WHERE id = ?`, id).
-		Scan(&r.ID, &r.ConfigID, &r.Direction, &scheduledAt, &r.LocalDate, &r.Status, &r.Error, &startedAt, &finishedAt, &createdAt)
+		Scan(&r.ID, &r.ConfigID, &r.Direction, &scheduledAt, &r.LocalDate, &r.Status, &r.Error, &startedAt, &finishedAt, &createdAt, &r.Trigger)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}
@@ -161,7 +171,7 @@ func (s *Store) RecentRuns(ctx context.Context, configID int64, limit int) ([]Ru
 		limit = 20
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, config_id, direction, scheduled_at, local_date, status, error, started_at, finished_at, created_at
+		SELECT id, config_id, direction, scheduled_at, local_date, status, error, started_at, finished_at, created_at, trigger
 		FROM runs WHERE config_id = ? ORDER BY id DESC LIMIT ?`, configID, limit)
 	if err != nil {
 		return nil, err
@@ -173,7 +183,7 @@ func (s *Store) RecentRuns(ctx context.Context, configID int64, limit int) ([]Ru
 		var scheduledAt, createdAt string
 		var startedAt, finishedAt sql.NullString
 		if err := rows.Scan(&r.ID, &r.ConfigID, &r.Direction, &scheduledAt, &r.LocalDate, &r.Status, &r.Error,
-			&startedAt, &finishedAt, &createdAt); err != nil {
+			&startedAt, &finishedAt, &createdAt, &r.Trigger); err != nil {
 			return nil, err
 		}
 		r.ScheduledAt = parseTime(scheduledAt)

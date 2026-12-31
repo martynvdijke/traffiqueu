@@ -19,6 +19,7 @@ import (
 
 	"traffiqueu/internal/googleapi"
 	"traffiqueu/internal/store"
+	"traffiqueu/internal/traffic"
 )
 
 // PageData is the template data contract shared with static/templates.
@@ -47,6 +48,7 @@ type AppConfig struct {
 	GoogleAPIKey  string
 	RoutesClient  googleapi.RoutesClient
 	PlacesClient  googleapi.PlacesClient
+	Traffic       *traffic.Service
 	StaticFS      fs.FS
 	Version       string
 	Now           func() time.Time
@@ -54,15 +56,17 @@ type AppConfig struct {
 
 // App owns the HTTP router, templates and OIDC provider cache.
 type App struct {
-	store         *store.Store
-	oidc          OIDCConfig
-	sessionTTL    time.Duration
-	secureCookies bool
-	publicBaseURL string
-	version       string
-	now           func() time.Time
-	routes        googleapi.RoutesClient
-	places        googleapi.PlacesClient
+	store               *store.Store
+	oidc                OIDCConfig
+	sessionTTL          time.Duration
+	secureCookies       bool
+	publicBaseURL       string
+	version             string
+	now                 func() time.Time
+	routes              googleapi.RoutesClient
+	places              googleapi.PlacesClient
+	traffic             *traffic.Service
+	googleKeyConfigured bool
 
 	staticFS  fs.FS
 	templates map[string]*template.Template
@@ -93,17 +97,19 @@ func NewApp(cfg AppConfig) (*App, error) {
 		return nil, fmt.Errorf("store is required")
 	}
 	a := &App{
-		store:         cfg.Store,
-		oidc:          cfg.OIDC,
-		sessionTTL:    cfg.SessionTTL,
-		secureCookies: cfg.SecureCookies,
-		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
-		version:       cfg.Version,
-		now:           cfg.Now,
-		routes:        cfg.RoutesClient,
-		places:        cfg.PlacesClient,
-		staticFS:      cfg.StaticFS,
-		templates:     map[string]*template.Template{},
+		store:               cfg.Store,
+		oidc:                cfg.OIDC,
+		sessionTTL:          cfg.SessionTTL,
+		secureCookies:       cfg.SecureCookies,
+		publicBaseURL:       strings.TrimRight(cfg.PublicBaseURL, "/"),
+		version:             cfg.Version,
+		now:                 cfg.Now,
+		routes:              cfg.RoutesClient,
+		places:              cfg.PlacesClient,
+		traffic:             cfg.Traffic,
+		googleKeyConfigured: strings.TrimSpace(cfg.GoogleAPIKey) != "",
+		staticFS:            cfg.StaticFS,
+		templates:           map[string]*template.Template{},
 	}
 	if a.version == "" {
 		a.version = Version
@@ -119,6 +125,9 @@ func NewApp(cfg AppConfig) (*App, error) {
 	}
 	if a.places == nil {
 		a.places = googleapi.NewPlacesClient(cfg.GoogleAPIKey, googleapi.PlacesOptions{})
+	}
+	if a.traffic == nil {
+		a.traffic = traffic.NewService(a.store, a.routes, a.now)
 	}
 	if a.staticFS == nil {
 		a.staticFS = embeddedStatic
@@ -209,6 +218,8 @@ func (a *App) buildRouter() *gin.Engine {
 	api.GET("/configs/:id", a.handleGetConfig)
 	api.PUT("/configs/:id", a.handleUpdateConfig)
 	api.DELETE("/configs/:id", a.handleDeleteConfig)
+	api.POST("/configs/:id/duplicate", a.handleDuplicateConfig)
+	api.POST("/configs/:id/run", a.handleRunConfigNow)
 	api.GET("/settings", a.handleGetSettings)
 	api.PUT("/settings", a.handleUpdateSettings)
 	api.GET("/dashboard", a.handleDashboard)

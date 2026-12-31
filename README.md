@@ -27,7 +27,12 @@ how commute times change across the day and week.
 - **Google Maps data** — server-side proxy for Routes API
   (`computeRouteMatrix`) and Places API (New) autocomplete/details. The API key
   never reaches the browser.
-- **CSV exports** — raw and summary CSV downloads.
+- **CSV exports** — raw and summary CSV downloads, optionally filtered to a
+  selected origin/destination pair.
+- **Dashboard insights** — next/last run status strip, latest vs prior 7-day
+  average delta, Today range preset, and per-pair drill-down.
+- **Quick config actions** — run a config immediately (both directions, marked
+  manual), duplicate a config, and pause/resume schedules.
 - **Server-rendered UI** — Go templates with embedded, esbuild-bundled
   TypeScript; single binary, SQLite storage.
 
@@ -170,13 +175,15 @@ Pages: `/`, `/configs`, `/configs/new`, `/configs/:id/edit`, `/settings`,
 | Method / path | Description |
 |---------------|-------------|
 | `/api/configs`, `/api/configs/:id` | Manage measurement configurations |
+| `POST /api/configs/:id/run` | Queue an immediate manual run (morning + evening) |
+| `POST /api/configs/:id/duplicate` | Duplicate a config (paused copy) |
 | `/api/settings` | Global defaults (windows, timezone, etc.) |
 | `/api/dashboard` | Dashboard data |
 | `/api/me` | Current user/session info |
 | `/api/places/autocomplete` | Proxy for Places API (New) autocomplete |
 | `/api/places/details` | Proxy for Places API (New) details |
-| `/api/export/raw.csv` | Raw measurements CSV |
-| `/api/export/summary.csv` | Summary CSV |
+| `/api/export/raw.csv` | Raw measurements CSV (supports config/date/direction/status/pair filters) |
+| `/api/export/summary.csv` | Summary CSV (supports config/date/direction/pair filters) |
 
 ## Tests
 

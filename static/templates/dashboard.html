@@ -18,6 +18,22 @@
 
 <div id="dashboard-error" class="d-none" aria-live="polite"></div>
 
+<section id="status-strip" class="surface status-strip d-none" aria-label="Run schedule status">
+    <div class="status-item">
+        <span class="status-kicker">Google API</span>
+        <span id="status-api" class="status-value">—</span>
+    </div>
+    <div class="status-item">
+        <span class="status-kicker">Last run</span>
+        <div id="status-last" class="status-value">No runs yet</div>
+    </div>
+    <div class="status-item">
+        <span class="status-kicker">Next run</span>
+        <div id="status-next" class="status-value">—</div>
+    </div>
+    <p id="status-hint" class="status-hint d-none"></p>
+</section>
+
 <section id="dashboard-empty" class="empty-state surface d-none" aria-labelledby="dash-empty-title">
     <div class="empty-icon" aria-hidden="true"><i class="fa-solid fa-route"></i></div>
     <h2 class="empty-title" id="dash-empty-title">No routes configured yet</h2>
@@ -41,13 +57,17 @@
             <div class="col-12 col-lg-5">
                 <span class="form-label micro-label d-block" id="range-presets-label">Date range</span>
                 <div class="btn-group preset-group" role="group" aria-labelledby="range-presets-label">
+                    <button type="button" class="btn btn-outline-secondary" data-range="today">Today</button>
                     <button type="button" class="btn btn-outline-secondary" data-range="7">7 days</button>
                     <button type="button" class="btn btn-outline-secondary" data-range="30">30 days</button>
                     <button type="button" class="btn btn-outline-secondary" data-range="90">90 days</button>
                     <button type="button" class="btn btn-outline-secondary" data-range="all">All time</button>
                 </div>
             </div>
-            <div class="col-12 col-lg-3 text-lg-end">
+            <div class="col-12 col-lg-3 d-flex flex-wrap gap-2 justify-content-lg-end align-items-center">
+                <button id="run-now" type="button" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-bolt me-1" aria-hidden="true"></i>Run now
+                </button>
                 <a id="edit-config-link" class="btn btn-link px-0" href="/configs"><i class="fa-solid fa-pen-to-square me-1" aria-hidden="true"></i>Edit config</a>
             </div>
         </div>
@@ -62,11 +82,12 @@
             </div>
             <div class="col-12 col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
                 <button id="apply-range" type="button" class="btn btn-primary"><i class="fa-solid fa-filter me-1" aria-hidden="true"></i>Apply</button>
-                <a id="export-raw" class="btn btn-outline-secondary" href="#"><i class="fa-solid fa-file-csv me-1" aria-hidden="true"></i>Raw CSV</a>
-                <a id="export-summary" class="btn btn-outline-secondary" href="#"><i class="fa-solid fa-table-list me-1" aria-hidden="true"></i>Summary CSV</a>
+                <a id="export-raw" class="btn btn-outline-secondary" href="#" aria-label="Export raw CSV" title="Export raw CSV"><i class="fa-solid fa-file-csv me-1" aria-hidden="true"></i>Raw CSV</a>
+                <a id="export-summary" class="btn btn-outline-secondary" href="#" aria-label="Export summary CSV" title="Export summary CSV"><i class="fa-solid fa-table-list me-1" aria-hidden="true"></i>Summary CSV</a>
             </div>
         </div>
         <p id="range-note" class="toolbar-note mb-0"></p>
+        <p id="export-note" class="export-note d-none" role="status"></p>
     </section>
 
     <section class="metric-grid" aria-label="Measurement summary">
@@ -101,6 +122,7 @@
             </div>
             <div class="metric-value" id="stat-morning">—</div>
             <div class="metric-meta">origins → destinations</div>
+            <div class="metric-delta" id="delta-morning">Not enough history</div>
         </article>
         <article class="metric-card evening">
             <div class="metric-top">
@@ -109,6 +131,7 @@
             </div>
             <div class="metric-value" id="stat-evening">—</div>
             <div class="metric-meta">destinations → origins</div>
+            <div class="metric-delta" id="delta-evening">Not enough history</div>
         </article>
     </section>
 
@@ -198,6 +221,7 @@
                         <th scope="col">Scheduled</th>
                         <th scope="col">Direction</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Trigger</th>
                         <th scope="col">Window</th>
                         <th scope="col">Error</th>
                     </tr>

@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS runs (
 	started_at TEXT,
 	finished_at TEXT,
 	created_at TEXT NOT NULL,
+	trigger TEXT NOT NULL DEFAULT 'schedule' CHECK (trigger IN ('schedule', 'manual')),
 	UNIQUE (config_id, direction, scheduled_at)
 );
 
@@ -145,6 +146,12 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("init sqlite schema: %w", err)
+	}
+	// v1.0.x databases predate runs.trigger. SQLite has no ADD COLUMN IF NOT
+	// EXISTS, so ignore the duplicate-column error.
+	if _, err := db.Exec(`ALTER TABLE runs ADD COLUMN trigger TEXT NOT NULL DEFAULT 'schedule' CHECK (trigger IN ('schedule', 'manual'))`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+		db.Close()
+		return nil, fmt.Errorf("migrate runs.trigger: %w", err)
 	}
 	return &Store{db: db}, nil
 }

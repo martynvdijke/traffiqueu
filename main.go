@@ -47,6 +47,7 @@ func main() {
 		GoogleAPIKey:  settings.GoogleAPIKey,
 		RoutesClient:  routesClient,
 		PlacesClient:  placesClient,
+		Traffic:       trafficSvc,
 		Version:       Version,
 	})
 	if err != nil {

@@ -1,6 +1,18 @@
 import { api, apiErrorMessage, ApiError } from './api';
 import { renderChart, type ChartPoint } from './chart';
-import type { Config, DashboardData, Direction, PairAggregate, PairSummary, Run, RunStatus, SeriesPoint } from './types';
+import type {
+    Config,
+    DashboardData,
+    DashboardStatus,
+    Direction,
+    PairAggregate,
+    PairSummary,
+    Run,
+    RunNowResponse,
+    RunStatus,
+    RunTrigger,
+    SeriesPoint,
+} from './types';
 import {
     addDaysISO,
     clearAlert,
@@ -37,8 +49,77 @@ const STATUS_LABEL: Record<RunStatus, string> = {
     failed: 'Failed',
 };
 
+const TRIGGER_LABEL: Record<RunTrigger, string> = {
+    manual: 'Manual',
+    schedule: 'Schedule',
+};
+
+function triggerLabel(trigger: RunTrigger | string | null | undefined): string | null {
+    if (trigger === 'manual' || trigger === 'schedule') return TRIGGER_LABEL[trigger];
+    return null;
+}
+
 function pairKey(originIndex: number, destinationIndex: number): string {
     return `${originIndex}-${destinationIndex}`;
+}
+
+interface DeltaInfo {
+    text: string;
+    tone: 'none' | 'slower' | 'faster' | 'neutral';
+}
+
+function dayNumber(dateStr: string): number {
+    const ms = Date.parse(`${dateStr}T00:00:00Z`);
+    if (!Number.isFinite(ms)) return NaN;
+    return Math.round(ms / 86400000);
+}
+
+/**
+ * Compares the latest non-null daily average for a direction against the
+ * average of that direction's non-null daily averages from the previous seven
+ * calendar days. Positive percentages mean slower driving (worse traffic).
+ */
+function computeDelta(series: SeriesPoint[], direction: Direction): DeltaInfo {
+    const points = series.filter(
+        (p) =>
+            p.direction === direction &&
+            p.avg_duration_seconds !== null &&
+            p.avg_duration_seconds !== undefined &&
+            Number.isFinite(p.avg_duration_seconds),
+    );
+    if (points.length === 0) return { text: 'Not enough history', tone: 'none' };
+
+    let latest = points[0];
+    for (const point of points) {
+        if (point.date > latest.date) latest = point;
+    }
+    const latestDay = dayNumber(latest.date);
+    const latestAvg = latest.avg_duration_seconds as number;
+    if (!Number.isFinite(latestDay)) return { text: 'Not enough history', tone: 'none' };
+
+    const baseline = points.filter((p) => {
+        if (p.date >= latest.date) return false;
+        const diff = latestDay - dayNumber(p.date);
+        return Number.isFinite(diff) && diff >= 1 && diff <= 7;
+    });
+    if (baseline.length === 0) return { text: 'Not enough history', tone: 'none' };
+
+    const baselineAvg =
+        baseline.reduce((sum, p) => sum + (p.avg_duration_seconds as number), 0) / baseline.length;
+    if (!Number.isFinite(baselineAvg) || baselineAvg <= 0) {
+        return { text: 'Not enough history', tone: 'none' };
+    }
+
+    const pct = ((latestAvg - baselineAvg) / baselineAvg) * 100;
+    const rounded = Math.round(pct);
+    const latestText = formatDuration(latestAvg);
+    if (rounded === 0) {
+        return { text: `Latest ${latestText} · in line with prior 7-day avg`, tone: 'neutral' };
+    }
+    if (rounded > 0) {
+        return { text: `Latest ${latestText} · ${Math.abs(rounded)}% slower than prior 7-day avg`, tone: 'slower' };
+    }
+    return { text: `Latest ${latestText} · ${Math.abs(rounded)}% faster than prior 7-day avg`, tone: 'faster' };
 }
 
 function setText(selector: string, text: string): void {
@@ -113,6 +194,13 @@ export function initDashboard(): void {
     const editLink = qs<HTMLAnchorElement>('#edit-config-link');
     const exportRaw = qs<HTMLAnchorElement>('#export-raw');
     const exportSummary = qs<HTMLAnchorElement>('#export-summary');
+    const exportNote = qs('#export-note');
+    const runNowBtn = qs<HTMLButtonElement>('#run-now');
+    const statusStrip = qs('#status-strip');
+    const statusApi = qs('#status-api');
+    const statusLast = qs('#status-last');
+    const statusNext = qs('#status-next');
+    const statusHint = qs('#status-hint');
     const mainChart = requireEl<HTMLElement>('#main-chart');
     const mainTable = requireEl('#main-chart-table');
     const pairsList = requireEl('#pairs-list');
@@ -133,6 +221,7 @@ export function initDashboard(): void {
     let currentTo = '';
     let data: DashboardData | null = null;
     let selectedPairKey: string | null = null;
+    let autoSelectPair = true;
     let requestSeq = 0;
 
     function activeTimezone(): string {
@@ -155,6 +244,8 @@ export function initDashboard(): void {
         let matched: string | null = null;
         if (!currentFrom && !currentTo) {
             matched = 'all';
+        } else if (currentFrom === today && currentTo === today) {
+            matched = 'today';
         } else if (currentTo === today) {
             for (const days of [7, 30, 90]) {
                 if (currentFrom === addDaysISO(today, -(days - 1))) {
@@ -181,6 +272,10 @@ export function initDashboard(): void {
         if (days === 'all') {
             currentFrom = '';
             currentTo = '';
+        } else if (days === 'today') {
+            const today = todayInTimeZone(activeTimezone());
+            currentFrom = today;
+            currentTo = today;
         } else {
             const count = Number(days) || 30;
             const today = todayInTimeZone(activeTimezone());
@@ -193,6 +288,113 @@ export function initDashboard(): void {
         if (reload) void loadDashboard();
     }
 
+    function renderStatus(res: DashboardData, cfg: Config | null): void {
+        const status: DashboardStatus | undefined = res.status;
+        if (!status || !statusStrip) {
+            statusStrip?.classList.add('d-none');
+            return;
+        }
+        statusStrip.classList.remove('d-none');
+        const tz = res.range?.timezone || cfg?.timezone || 'Europe/Amsterdam';
+
+        if (statusApi) {
+            const configured = Boolean(status.google_api_configured);
+            statusApi.textContent = configured ? 'Google API key configured' : 'Google API key not configured';
+            statusApi.className = `status-value status-api ${configured ? 'is-ok' : 'is-warn'}`;
+        }
+
+        if (statusLast) {
+            const run = status.last_run;
+            if (!run) {
+                statusLast.textContent = 'No runs yet';
+            } else {
+                const dir: Direction = run.direction === 'evening' ? 'evening' : 'morning';
+                const runStatus: RunStatus = run.status in STATUS_LABEL ? run.status : 'ok';
+                const icon = dir === 'morning' ? 'fa-sun' : 'fa-moon';
+                const trigger = triggerLabel(run.trigger);
+                const parts = [
+                    `<span class="dir-badge ${dir}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${DIRECTION_LABEL[dir]}</span>`,
+                    `<span class="status-badge status-${runStatus}">${STATUS_LABEL[runStatus]}</span>`,
+                ];
+                if (trigger) parts.push(`<span class="trigger-tag">${trigger}</span>`);
+                parts.push(`<span class="mono">${escapeHtml(formatDateTime(run.scheduled_at, tz))}</span>`);
+                if (run.error) parts.push(`<span class="run-error">${escapeHtml(run.error)}</span>`);
+                statusLast.innerHTML = parts.join('');
+            }
+        }
+
+        if (statusNext) {
+            const next = status.next_run;
+            if (cfg && !cfg.enabled) {
+                statusNext.innerHTML = '<span class="status-badge status-muted">Paused</span><span class="muted-dash">Enable this config to resume scheduled runs.</span>';
+            } else if (!next) {
+                statusNext.textContent = 'No upcoming weekday slot';
+            } else {
+                const dir: Direction = next.direction === 'evening' ? 'evening' : 'morning';
+                const icon = dir === 'morning' ? 'fa-sun' : 'fa-moon';
+                const when = formatDateTime(next.scheduled_at, tz);
+                statusNext.innerHTML = `<span class="dir-badge ${dir}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${DIRECTION_LABEL[dir]}</span><span class="mono" title="${escapeHtml(next.local_date)}">${escapeHtml(when)}</span>`;
+            }
+        }
+
+        if (statusHint) {
+            if (!cfg) {
+                statusHint.textContent = 'No config yet — create a config to schedule morning and evening measurements.';
+                statusHint.classList.remove('d-none');
+            } else {
+                statusHint.textContent = '';
+                statusHint.classList.add('d-none');
+            }
+        }
+    }
+
+    async function loadStatusOnly(): Promise<void> {
+        try {
+            const res = await api<DashboardData>('/api/dashboard');
+            renderStatus(res, null);
+        } catch {
+            statusStrip?.classList.add('d-none');
+        }
+    }
+
+    function syncExportLinks(): void {
+        const cfg = data?.config ?? configs.find((c) => c.id === currentConfigId) ?? null;
+        if (!cfg) return;
+        const pair =
+            data && selectedPairKey
+                ? effectivePairs(data).find((p) => pairKey(p.origin_index, p.destination_index) === selectedPairKey) ?? null
+                : null;
+        const params = new URLSearchParams();
+        params.set('config_id', String(cfg.id));
+        if (currentFrom) params.set('from', currentFrom);
+        if (currentTo) params.set('to', currentTo);
+        if (pair) {
+            params.set('origin_index', String(pair.origin_index));
+            params.set('destination_index', String(pair.destination_index));
+        }
+        const query = params.toString();
+        const suffix = pair ? ' (selected pair)' : '';
+        if (exportRaw) {
+            exportRaw.href = `/api/export/raw.csv?${query}`;
+            exportRaw.setAttribute('aria-label', `Export raw CSV${suffix}`);
+            exportRaw.title = `Export raw CSV${suffix}`;
+        }
+        if (exportSummary) {
+            exportSummary.href = `/api/export/summary.csv?${query}`;
+            exportSummary.setAttribute('aria-label', `Export summary CSV${suffix}`);
+            exportSummary.title = `Export summary CSV${suffix}`;
+        }
+        if (exportNote) {
+            if (pair) {
+                exportNote.textContent = `CSV exports are filtered to the selected pair: ${pair.origin_label} → ${pair.destination_label}.`;
+                exportNote.classList.remove('d-none');
+            } else {
+                exportNote.textContent = '';
+                exportNote.classList.add('d-none');
+            }
+        }
+    }
+
     async function loadConfigsAndInit(): Promise<void> {
         loadingEl.classList.remove('d-none');
         mainEl.classList.add('d-none');
@@ -200,6 +402,8 @@ export function initDashboard(): void {
         clearAlert(errorEl);
         configs = [];
         data = null;
+        selectedPairKey = null;
+        autoSelectPair = true;
 
         try {
             const res = await api<{ configs: Config[] }>('/api/configs');
@@ -213,6 +417,7 @@ export function initDashboard(): void {
 
         if (configs.length === 0) {
             emptyEl.classList.remove('d-none');
+            await loadStatusOnly();
             return;
         }
 
@@ -284,6 +489,7 @@ export function initDashboard(): void {
 
         if (editLink) editLink.href = `/configs/${cfg.id}/edit`;
         if (configSelect.value !== String(cfg.id)) configSelect.value = String(cfg.id);
+        renderStatus(res, cfg);
 
         const shownFrom = res.range?.from || currentFrom;
         const shownTo = res.range?.to || currentTo;
@@ -292,13 +498,6 @@ export function initDashboard(): void {
         } else {
             rangeNote.textContent = `Showing all available measurements · ${cfg.name} · ${tz}`;
         }
-
-        const exportParams = new URLSearchParams();
-        exportParams.set('config_id', String(cfg.id));
-        if (currentFrom) exportParams.set('from', currentFrom);
-        if (currentTo) exportParams.set('to', currentTo);
-        if (exportRaw) exportRaw.href = `/api/export/raw.csv?${exportParams.toString()}`;
-        if (exportSummary) exportSummary.href = `/api/export/summary.csv?${exportParams.toString()}`;
 
         // Summary cards
         const summary = res.summary;
@@ -327,6 +526,19 @@ export function initDashboard(): void {
         if (eveningValue) {
             eveningValue.setAttribute('aria-label', `Average evening trip time: ${durationAria(summary?.avg_evening_seconds)}`);
             eveningValue.setAttribute('title', `Average evening trip time: ${durationAria(summary?.avg_evening_seconds)}`);
+        }
+
+        const morningDelta = computeDelta(res.series ?? [], 'morning');
+        const eveningDelta = computeDelta(res.series ?? [], 'evening');
+        const morningDeltaEl = qs('#delta-morning');
+        const eveningDeltaEl = qs('#delta-evening');
+        if (morningDeltaEl) {
+            morningDeltaEl.textContent = morningDelta.text;
+            morningDeltaEl.className = `metric-delta is-${morningDelta.tone}`;
+        }
+        if (eveningDeltaEl) {
+            eveningDeltaEl.textContent = eveningDelta.text;
+            eveningDeltaEl.className = `metric-delta is-${eveningDelta.tone}`;
         }
 
         // Main chart
@@ -374,8 +586,11 @@ export function initDashboard(): void {
                     </button>`;
                 })
                 .join('');
-            if (!selectedPairKey || !pairs.some((p) => pairKey(p.origin_index, p.destination_index) === selectedPairKey)) {
-                selectedPairKey = pairKey(pairs[0].origin_index, pairs[0].destination_index);
+            const stillExists = Boolean(
+                selectedPairKey && pairs.some((p) => pairKey(p.origin_index, p.destination_index) === selectedPairKey),
+            );
+            if (!stillExists) {
+                selectedPairKey = autoSelectPair ? pairKey(pairs[0].origin_index, pairs[0].destination_index) : null;
             }
         }
 
@@ -398,6 +613,7 @@ export function initDashboard(): void {
             if (pairTable) pairTable.innerHTML = '';
             pairChart.innerHTML = '<div class="chart-empty"><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i><p>Select a route pair from the list to see its trend.</p></div>';
             pairChart.setAttribute('aria-label', 'No route pair selected');
+            syncExportLinks();
             return;
         }
 
@@ -431,6 +647,7 @@ export function initDashboard(): void {
                     .join('');
             }
         }
+        syncExportLinks();
     }
 
     function renderRuns(res: DashboardData, tz: string): void {
@@ -458,10 +675,13 @@ export function initDashboard(): void {
                     ? `<span class="run-error">${escapeHtml(run.error)}</span>`
                     : '<span class="muted-dash">—</span>';
                 const icon = dir === 'morning' ? 'fa-sun' : 'fa-moon';
+                const trigger = triggerLabel(run.trigger);
+                const triggerHtml = trigger ? `<span class="trigger-tag">${trigger}</span>` : '<span class="muted-dash">—</span>';
                 return `<tr class="run-row-${status}">
                     <td data-label="Scheduled"><span class="mono">${escapeHtml(when)}</span></td>
                     <td data-label="Direction"><span class="dir-badge ${dir}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${DIRECTION_LABEL[dir]}</span></td>
                     <td data-label="Status"><span class="status-badge status-${status}">${STATUS_LABEL[status]}</span></td>
+                    <td data-label="Trigger">${triggerHtml}</td>
                     <td data-label="Window"><span class="mono">${escapeHtml(windowText)}</span></td>
                     <td data-label="Error">${errorHtml}</td>
                 </tr>`;
@@ -476,7 +696,30 @@ export function initDashboard(): void {
         if (!Number.isFinite(id) || id <= 0) return;
         currentConfigId = id;
         selectedPairKey = null;
+        autoSelectPair = true;
         void loadDashboard();
+    });
+
+    runNowBtn?.addEventListener('click', async () => {
+        if (!currentConfigId || runNowBtn.disabled) return;
+        const originalHtml = runNowBtn.innerHTML;
+        runNowBtn.disabled = true;
+        runNowBtn.setAttribute('aria-busy', 'true');
+        runNowBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Running…';
+        clearAlert(errorEl);
+        try {
+            const res = await api<RunNowResponse>(`/api/configs/${currentConfigId}/run`, { method: 'POST' });
+            const count = Array.isArray(res?.runs) ? res.runs.length : 0;
+            showToast(`Run queued${count ? ` (${count} ${count === 1 ? 'run' : 'runs'})` : ''}.`, 'success');
+            await loadDashboard();
+        } catch (err) {
+            showAlert(errorEl, apiErrorMessage(err), 'danger');
+            showToast(apiErrorMessage(err), 'danger');
+        } finally {
+            runNowBtn.disabled = false;
+            runNowBtn.removeAttribute('aria-busy');
+            runNowBtn.innerHTML = originalHtml;
+        }
     });
 
     presetButtons.forEach((btn) => {
@@ -515,7 +758,13 @@ export function initDashboard(): void {
         if (!target || !data) return;
         const key = target.dataset.pair;
         if (!key) return;
-        selectedPairKey = key;
+        if (selectedPairKey === key) {
+            selectedPairKey = null;
+            autoSelectPair = false;
+        } else {
+            selectedPairKey = key;
+            autoSelectPair = true;
+        }
         renderPairSelection(data);
     });
 

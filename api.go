@@ -13,6 +13,7 @@ import (
 
 	"traffiqueu/internal/googleapi"
 	"traffiqueu/internal/store"
+	"traffiqueu/internal/traffic"
 )
 
 func writeError(c *gin.Context, status int, message string) {
@@ -201,6 +202,67 @@ func (a *App) handleUpdateConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, updated)
 }
 
+func (a *App) handleDuplicateConfig(c *gin.Context) {
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	existing, err := a.store.GetConfig(c.Request.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(c, http.StatusNotFound, "config not found")
+		return
+	}
+	if err != nil {
+		log.Printf("[api] load config %d for duplicate: %v", id, err)
+		writeError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	dup := existing
+	dup.ID = 0
+	dup.Enabled = false
+	dup.Name = existing.Name + " (copy)"
+	if len(dup.Name) > 160 {
+		// Names have a 160-byte validation limit; keep the original if a suffix
+		// would overflow it. Duplicate names are allowed.
+		dup.Name = existing.Name
+	}
+	dup.CreatedAt = time.Time{}
+	dup.UpdatedAt = time.Time{}
+	dup.Origins = append([]store.Place{}, existing.Origins...)
+	dup.Destinations = append([]store.Place{}, existing.Destinations...)
+	created, err := a.store.CreateConfig(c.Request.Context(), dup)
+	if err != nil {
+		log.Printf("[api] duplicate config %d: %v", id, err)
+		writeError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (a *App) handleRunConfigNow(c *gin.Context) {
+	id, ok := parseIDParam(c)
+	if !ok {
+		return
+	}
+	cfg, err := a.store.GetConfig(c.Request.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(c, http.StatusNotFound, "config not found")
+		return
+	}
+	if err != nil {
+		log.Printf("[api] load config %d for run now: %v", id, err)
+		writeError(c, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	runs, err := a.traffic.TriggerRunNow(c.Request.Context(), cfg)
+	if err != nil {
+		log.Printf("[api] trigger manual run for config %d: %v", id, err)
+		writeError(c, http.StatusInternalServerError, "could not queue manual run")
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"runs": runs})
+}
+
 func (a *App) handleDeleteConfig(c *gin.Context) {
 	id, ok := parseIDParam(c)
 	if !ok {
@@ -370,6 +432,7 @@ func (a *App) handleDashboard(c *gin.Context) {
 			"pair_series": []store.PairSeriesPoint{},
 			"pairs":       []store.PairSummary{},
 			"recent_runs": []store.Run{},
+			"status":      a.dashboardStatus(nil, nil),
 		})
 		return
 	}
@@ -387,7 +450,25 @@ func (a *App) handleDashboard(c *gin.Context) {
 		"pair_series": data.PairSeries,
 		"pairs":       data.Pairs,
 		"recent_runs": data.RecentRuns,
+		"status":      a.dashboardStatus(cfg, data.RecentRuns),
 	})
+}
+
+func (a *App) dashboardStatus(cfg *store.Config, recentRuns []store.Run) gin.H {
+	status := gin.H{
+		"google_api_configured": a.googleKeyConfigured,
+		"last_run":              nil,
+		"next_run":              nil,
+	}
+	if len(recentRuns) > 0 {
+		status["last_run"] = recentRuns[0]
+	}
+	if cfg != nil && cfg.Enabled {
+		if next, err := traffic.NextSlot(*cfg, a.now()); err == nil && next != nil {
+			status["next_run"] = next
+		}
+	}
+	return status
 }
 
 func (a *App) handlePlacesAutocomplete(c *gin.Context) {

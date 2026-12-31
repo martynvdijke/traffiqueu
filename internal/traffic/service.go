@@ -15,9 +15,9 @@ import (
 
 // DueSlot is one scheduled slot that should run now.
 type DueSlot struct {
-	Direction   string
-	LocalDate   string
-	ScheduledAt time.Time // UTC
+	Direction   string    `json:"direction"`
+	LocalDate   string    `json:"local_date"`
+	ScheduledAt time.Time `json:"scheduled_at"` // UTC
 }
 
 // Service schedules and executes traffic measurements.
@@ -90,6 +90,119 @@ func DueSlots(cfg store.Config, now time.Time) ([]DueSlot, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// NextSlot returns the next scheduled weekday slot strictly after now in the
+// config's timezone. It returns nil when no upcoming slot can be found.
+func NextSlot(cfg store.Config, now time.Time) (*DueSlot, error) {
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load timezone %q: %w", cfg.Timezone, err)
+	}
+	if cfg.IntervalMinutes <= 0 {
+		return nil, fmt.Errorf("invalid interval %d", cfg.IntervalMinutes)
+	}
+	type window struct {
+		direction        string
+		startRaw, endRaw string
+	}
+	windows := []window{
+		{direction: "morning", startRaw: cfg.MorningStart, endRaw: cfg.MorningEnd},
+		{direction: "evening", startRaw: cfg.EveningStart, endRaw: cfg.EveningEnd},
+	}
+	parsed := make([]struct {
+		direction  string
+		start, end int
+	}, 0, len(windows))
+	for _, w := range windows {
+		start, err := store.ParseClock(w.startRaw)
+		if err != nil {
+			return nil, err
+		}
+		end, err := store.ParseClock(w.endRaw)
+		if err != nil {
+			return nil, err
+		}
+		if start >= end {
+			return nil, fmt.Errorf("%s window start must be before end", w.direction)
+		}
+		parsed = append(parsed, struct {
+			direction  string
+			start, end int
+		}{direction: w.direction, start: start, end: end})
+	}
+	localNow := now.In(loc)
+	baseDay := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, loc)
+	for offset := 0; offset < 8; offset++ {
+		day := baseDay.AddDate(0, 0, offset)
+		wd := day.Weekday()
+		if wd == time.Saturday || wd == time.Sunday {
+			continue
+		}
+		var best *DueSlot
+		for _, w := range parsed {
+			for minute := w.start; minute < w.end; minute += cfg.IntervalMinutes {
+				slotLocal := time.Date(day.Year(), day.Month(), day.Day(), minute/60, minute%60, 0, 0, loc)
+				if !slotLocal.After(now) {
+					continue
+				}
+				cand := DueSlot{
+					Direction:   w.direction,
+					LocalDate:   day.Format("2006-01-02"),
+					ScheduledAt: slotLocal.UTC(),
+				}
+				if best == nil || cand.ScheduledAt.Before(best.ScheduledAt) {
+					c := cand
+					best = &c
+				}
+			}
+		}
+		if best != nil {
+			return best, nil
+		}
+	}
+	return nil, nil
+}
+
+// TriggerRunNow queues immediate manual morning and evening runs for cfg.
+// Manual runs are stored like any other run with trigger="manual"; they do not
+// alter the recurring schedule.
+func (s *Service) TriggerRunNow(ctx context.Context, cfg store.Config) ([]store.Run, error) {
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load timezone %q: %w", cfg.Timezone, err)
+	}
+	now := s.Now().UTC()
+	localDate := now.In(loc).Format("2006-01-02")
+	base := now.Truncate(time.Second)
+	runs := make([]store.Run, 0, 2)
+	for _, direction := range []string{"morning", "evening"} {
+		var runID int64
+		created := false
+		for attempt := 0; attempt < 3 && !created; attempt++ {
+			slot := base.Add(time.Duration(attempt) * time.Second)
+			runID, created, err = s.Store.CreateRunIfAbsentWithTrigger(ctx, cfg.ID, direction, slot, localDate, now, "manual")
+			if err != nil {
+				return runs, err
+			}
+		}
+		if !created {
+			return runs, fmt.Errorf("could not schedule manual %s run", direction)
+		}
+		run, err := s.Store.GetRun(ctx, runID)
+		if err != nil {
+			return runs, err
+		}
+		runs = append(runs, run)
+		s.wg.Add(1)
+		go func(id int64) {
+			defer s.wg.Done()
+			if err := s.ExecuteRun(ctx, id); err != nil && s.Logf != nil {
+				s.Logf("[measurement] manual run %d failed: %v", id, err)
+			}
+		}(runID)
+	}
+	return runs, nil
 }
 
 // RunLoop ticks the scheduler until ctx is canceled. It evaluates the schedule
