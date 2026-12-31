@@ -252,11 +252,13 @@ func (s *Store) GetDashboard(ctx context.Context, cfg Config, fromDate, toDate s
 
 // ExportFilter selects rows for CSV exports.
 type ExportFilter struct {
-	ConfigID  int64
-	Direction string
-	FromDate  string
-	ToDate    string
-	Status    string
+	ConfigID         int64
+	Direction        string
+	FromDate         string
+	ToDate           string
+	Status           string
+	OriginIndex      *int
+	DestinationIndex *int
 }
 
 // RawRow is one measurement cell joined with its run/config/place labels.
@@ -297,6 +299,14 @@ func (s *Store) ForEachRawRow(ctx context.Context, f ExportFilter, fn func(RawRo
 	if f.Status != "" {
 		where = append(where, "m.status = ?")
 		args = append(args, f.Status)
+	}
+	if f.OriginIndex != nil {
+		where = append(where, "m.origin_index = ?")
+		args = append(args, *f.OriginIndex)
+	}
+	if f.DestinationIndex != nil {
+		where = append(where, "m.destination_index = ?")
+		args = append(args, *f.DestinationIndex)
 	}
 	query := `
 		SELECT r.scheduled_at, c.id, c.name, r.direction, po.label, pd.label,
@@ -372,6 +382,14 @@ func (s *Store) ForEachSummaryRow(ctx context.Context, f ExportFilter, fn func(S
 	if f.ToDate != "" {
 		where = append(where, "r.local_date <= ?")
 		args = append(args, f.ToDate)
+	}
+	if f.OriginIndex != nil {
+		where = append(where, "m.origin_index = ?")
+		args = append(args, *f.OriginIndex)
+	}
+	if f.DestinationIndex != nil {
+		where = append(where, "m.destination_index = ?")
+		args = append(args, *f.DestinationIndex)
 	}
 	query := `
 		SELECT c.id, c.name, r.local_date, r.direction, po.label, pd.label,

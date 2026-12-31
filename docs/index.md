@@ -33,7 +33,11 @@ the full overview, configuration, deployment and API reference.
   (Authelia OIDC), any authenticated user may use it — there is no allowlist or
   group requirement. `OIDC_ENABLED=false` is the default for local development
   and runs in open local mode.
-- Raw and summary data can be exported as CSV.
+- Raw and summary data can be exported as CSV; both support a selected
+  origin/destination pair filter.
+- Dashboard extras: next/last run status, latest vs prior 7-day average delta,
+  Today preset, per-pair drill-down, manual “Run now” (both directions, stored
+  with `trigger=manual`), duplicate config, and quick pause/resume.
 
 ## Architecture
 
@@ -55,9 +59,10 @@ Pages: `/`, `/configs`, `/configs/new`, `/configs/:id/edit`, `/settings`,
 Auth endpoints: `/api/auth/oidc/config`, `/api/auth/oidc/login`,
 `/api/auth/oidc/callback`, `/api/auth/oidc/logout`. The login page is `/login`.
 
-API endpoints: `/api/configs`, `/api/configs/:id`, `/api/settings`,
-`/api/dashboard`, `/api/me`, `/api/places/autocomplete`, `/api/places/details`,
-`/api/export/raw.csv`, `/api/export/summary.csv`.
+API endpoints: `/api/configs`, `/api/configs/:id`,
+`POST /api/configs/:id/run`, `POST /api/configs/:id/duplicate`,
+`/api/settings`, `/api/dashboard`, `/api/me`, `/api/places/autocomplete`,
+`/api/places/details`, `/api/export/raw.csv`, `/api/export/summary.csv`.
 
 ## Deployment
 

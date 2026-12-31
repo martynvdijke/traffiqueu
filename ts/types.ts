@@ -76,6 +76,8 @@ export interface PairSummary {
     evening: PairAggregate;
 }
 
+export type RunTrigger = 'manual' | 'schedule';
+
 export interface Run {
     id: number;
     direction: Direction;
@@ -84,6 +86,23 @@ export interface Run {
     error: string | null;
     started_at: string | null;
     finished_at: string | null;
+    trigger?: RunTrigger;
+}
+
+export interface RunNowResponse {
+    runs: Run[];
+}
+
+export interface NextRun {
+    direction: Direction;
+    local_date: string;
+    scheduled_at: string;
+}
+
+export interface DashboardStatus {
+    google_api_configured: boolean;
+    last_run: Run | null;
+    next_run: NextRun | null;
 }
 
 export interface DashboardRange {
@@ -100,4 +119,5 @@ export interface DashboardData {
     pair_series: PairSeriesPoint[];
     pairs: PairSummary[];
     recent_runs: Run[];
+    status?: DashboardStatus;
 }
