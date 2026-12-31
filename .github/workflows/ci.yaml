@@ -18,7 +18,14 @@ on:
     branches:
       - "**"
 
-permissions: {}
+permissions:
+  contents: write
+  pull-requests: write
+  packages: write
+  attestations: write
+  id-token: write
+  actions: read
+  checks: read
 
 jobs:
   ci:
