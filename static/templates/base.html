@@ -1,0 +1,109 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#145c52">
+    <title>{{if .Title}}{{.Title}} · Traffiqueu{{else}}Traffiqueu{{end}}</title>
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('traffiqueu-theme');
+                if (theme !== 'light' && theme !== 'dark') {
+                    theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) { /* storage unavailable */ }
+        })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    {{if .VendorCSS}}<link rel="stylesheet" href="{{.VendorCSS}}">{{end}}
+    {{if .VendorFA}}<link rel="stylesheet" href="{{.VendorFA}}">{{end}}
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body data-page="{{.Page}}" data-config-id="{{.ConfigID}}" data-oidc-enabled="{{.OIDCEnabled}}">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg container app-nav" aria-label="Main navigation">
+            <a class="navbar-brand brand" href="/" aria-label="Traffiqueu home">
+                <img class="brand-mark" src="/static/favicon.svg" alt="" width="36" height="36">
+                <span class="brand-text">
+                    <span class="brand-name">traffiqueu</span>
+                    <span class="brand-sub">Commute time ledger</span>
+                </span>
+            </a>
+
+            <div class="d-flex align-items-center gap-2 ms-auto order-lg-last">
+                <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch to dark theme" title="Toggle colour theme">
+                    <i class="fa-solid fa-moon" aria-hidden="true"></i>
+                </button>
+                <button class="navbar-toggler app-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav mx-lg-auto gap-lg-1 my-3 my-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill{{if eq .ActiveNav "dashboard"}} active{{end}}" href="/"{{if eq .ActiveNav "dashboard"}} aria-current="page"{{end}}>
+                            <i class="fa-solid fa-gauge-high" aria-hidden="true"></i>Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill{{if eq .ActiveNav "configs"}} active{{end}}" href="/configs"{{if eq .ActiveNav "configs"}} aria-current="page"{{end}}>
+                            <i class="fa-solid fa-route" aria-hidden="true"></i>Configs
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill{{if eq .ActiveNav "settings"}} active{{end}}" href="/settings"{{if eq .ActiveNav "settings"}} aria-current="page"{{end}}>
+                            <i class="fa-solid fa-sliders" aria-hidden="true"></i>Settings
+                        </a>
+                    </li>
+                </ul>
+
+                <div class="nav-account d-flex flex-column flex-lg-row align-items-lg-center gap-2 pb-3 pb-lg-0">
+                    {{if .OIDCEnabled}}
+                        {{if .User}}
+                        <div class="user-chip" title="{{if .User.Email}}{{.User.Email}}{{end}}">
+                            <span class="user-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+                            <span class="user-meta">
+                                <span class="user-name">{{if .User.Name}}{{.User.Name}}{{else}}{{.User.Username}}{{end}}</span>
+                                {{if .User.Email}}<span class="user-email">{{.User.Email}}</span>{{end}}
+                            </span>
+                        </div>
+                        {{end}}
+                        <a href="/api/auth/oidc/logout" class="btn btn-sm btn-outline-secondary">
+                            <i class="fa-solid fa-arrow-right-from-bracket me-1" aria-hidden="true"></i>Sign out
+                        </a>
+                    {{else}}
+                        <span class="mode-badge" data-testid="local-mode" title="OIDC is disabled; requests run as a local user">
+                            <i class="fa-solid fa-flask" aria-hidden="true"></i>Local mode
+                        </span>
+                    {{end}}
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content" class="container app-main" tabindex="-1">
+        {{template "content" .}}
+    </main>
+
+    <footer class="app-footer">
+        <div class="container d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+            <span class="footer-brand">
+                <img src="/static/favicon.svg" alt="" width="18" height="18">
+                Traffiqueu <span class="version">v{{.Version}}</span>
+            </span>
+            <span class="footer-note">Traffic-aware drive times, measured on a schedule.</span>
+        </div>
+    </footer>
+
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    {{if .VendorJS}}<script src="{{.VendorJS}}" defer></script>{{end}}
+    <script src="/static/js/app.js" defer></script>
+</body>
+</html>{{end}}

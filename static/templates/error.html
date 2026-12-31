@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="error-shell">
+    <section class="surface error-card" aria-labelledby="error-title">
+        <div class="error-icon" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <p class="eyebrow justify-content-center">Traffic jam ahead</p>
+        <h1 id="error-title">We couldn’t load that page</h1>
+        <p class="error-message">{{if .Error}}{{.Error}}{{else}}Something went wrong while handling your request. Try again, or head back to the dashboard.{{end}}</p>
+        <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+            <a class="btn btn-primary" href="/"><i class="fa-solid fa-house me-2" aria-hidden="true"></i>Back to dashboard</a>
+            <a class="btn btn-outline-secondary" href="/configs">View configs</a>
+        </div>
+    </section>
+</div>
+{{end}}
