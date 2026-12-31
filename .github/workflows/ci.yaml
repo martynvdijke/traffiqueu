@@ -2,6 +2,15 @@ name: CI checks
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+      OTLP_ENDPOINT:
+        required: false
+      OTLP_HEADERS:
+        required: false
   push:
     branches-ignore:
       - 'main'
@@ -9,14 +18,7 @@ on:
     branches:
       - "**"
 
-permissions:
-  contents: write
-  pull-requests: write
-  packages: write
-  attestations: write
-  id-token: write
-  actions: read
-  checks: read
+permissions: {}
 
 jobs:
   ci:
@@ -34,6 +36,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -80,19 +84,32 @@ jobs:
       - name: Build
         run: go build -o traffiqueu-server .
 
+      - name: Check Docker Hub credentials
+        id: dockerhub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ] && [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build the Docker image
-        if: github.event_name != 'pull_request'
+        if: steps.dockerhub.outputs.enabled == 'true'
         run: docker build . --file Dockerfile --tag "martynvandijke/traffiqueu:$(git rev-parse --short HEAD)" --tag "ghcr.io/martynvdijke/traffiqueu:$(git rev-parse --short HEAD)"
 
       - name: Login to Docker Hub
-        if: github.event_name != 'pull_request'
+        if: steps.dockerhub.outputs.enabled == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Login to GitHub Container Registry
-        if: github.event_name != 'pull_request'
+        if: steps.dockerhub.outputs.enabled == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -100,7 +117,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push Docker image
-        if: github.event_name != 'pull_request'
+        if: steps.dockerhub.outputs.enabled == 'true'
         run: |
           docker push "martynvandijke/traffiqueu:$(git rev-parse --short HEAD)"
           docker push "ghcr.io/martynvdijke/traffiqueu:$(git rev-parse --short HEAD)"
