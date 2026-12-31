@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/martynvdijke/traffiqueu/compare/v1.0.1...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* add dashboard insights and config quick actions ([#3](https://github.com/martynvdijke/traffiqueu/issues/3)) ([5b45047](https://github.com/martynvdijke/traffiqueu/commit/5b4504742b4b8ee196d068f398900c849aeb8b4f))
+
 ## [1.0.1](https://github.com/martynvdijke/traffiqueu/compare/v1.0.0...v1.0.1) (2026-12-31)
 
 

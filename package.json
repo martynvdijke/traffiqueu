@@ -1,6 +1,6 @@
 {
   "name": "traffiqueu",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Traffic-aware driving time measurements via Google Routes API, with a server-rendered Go UI.",
   "main": "index.js",
   "type": "commonjs",
