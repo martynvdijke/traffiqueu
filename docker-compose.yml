@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  traffiqueu:
+    image: ghcr.io/martynvdijke/traffiqueu:latest
+    volumes:
+      - traffiqueu-data:/app
+      - traffiqueu-db:/db
+    container_name: traffiqueu
+    restart: unless-stopped
+    # No published ports: expose through the reverse proxy on the shared network.
+    environment:
+      - PORT=6270
+      - DOCKER=true
+      - DB_PATH=/db/traffiqueu.db
+      # Public URL of this Traffiqueu instance, used for absolute links and OIDC redirects.
+      - PUBLIC_BASE_URL=https://traffiqueu.vandijke.xyz
+      # Google API key (server-side only; never sent to the browser).
+      # Routes API and Places API (New) must be enabled for this key.
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      # OIDC login via Authelia (see README). Disabled by default for local/dev.
+      # Secret via file (preferred) or env; never commit values to git.
+      - OIDC_ENABLED=false
+      - OIDC_ISSUER_URL=https://authelia.vandijke.xyz
+      - OIDC_CLIENT_ID=traffiqueu
+      - OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+      - OIDC_CLIENT_SECRET=
+      - OIDC_REDIRECT_URL=https://traffiqueu.vandijke.xyz/api/auth/oidc/callback
+      - OIDC_SCOPES=openid email profile groups
+      - OIDC_LOGOUT_URL=
+      # Session lifetime as a Go duration (default: 2160h = 90 days).
+      - SESSION_TTL=${SESSION_TTL:-2160h}
+
+volumes:
+  traffiqueu-data:
+  traffiqueu-db:

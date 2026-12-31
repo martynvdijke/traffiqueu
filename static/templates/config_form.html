@@ -1,0 +1,193 @@
+{{define "content"}}
+<div class="page-head">
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb app-breadcrumb">
+            <li class="breadcrumb-item"><a href="/configs">Configs</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{if .ConfigID}}Edit config{{else}}New config{{end}}</li>
+        </ol>
+    </nav>
+    <h1 class="page-title">{{if .ConfigID}}Edit config{{else}}New config{{end}}</h1>
+    <p class="page-sub">{{if .ConfigID}}Adjust the schedule or places. Changes apply to future measurement runs.{{else}}Choose when and where to measure. You can fine-tune everything later.{{end}}</p>
+</div>
+
+<div id="form-alert" aria-live="polite"></div>
+
+<form id="config-form" novalidate autocomplete="off">
+    <section class="surface form-section">
+        <div class="form-section-head">
+            <span class="step-badge" aria-hidden="true">1</span>
+            <div>
+                <h2 class="section-title">Basics</h2>
+                <p class="section-sub">A name for the route set and whether the scheduler should run it.</p>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-12 col-md-8">
+                <label for="name" class="form-label">Name <span class="req" aria-hidden="true">*</span></label>
+                <input id="name" name="name" type="text" class="form-control" maxlength="120" placeholder="e.g. Home → Office" required aria-describedby="name-error">
+                <div class="field-error" id="name-error" role="alert"></div>
+            </div>
+            <div class="col-12 col-md-4">
+                <span class="form-label d-block">Status</span>
+                <div class="form-check form-switch status-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="enabled" name="enabled" checked>
+                    <label class="form-check-label" for="enabled">Enabled</label>
+                </div>
+                <p class="form-hint mb-0">Paused configs are skipped by the scheduler.</p>
+            </div>
+        </div>
+        <div class="row g-3 mt-1">
+            <div class="col-12 col-md-5">
+                <label for="timezone" class="form-label">Timezone</label>
+                <input id="timezone" name="timezone" type="text" class="form-control" list="timezone-list" placeholder="Europe/Amsterdam" value="Europe/Amsterdam">
+                <datalist id="timezone-list">
+                    <option value="Europe/Amsterdam"></option>
+                    <option value="Europe/Brussels"></option>
+                    <option value="Europe/London"></option>
+                    <option value="Europe/Berlin"></option>
+                    <option value="Europe/Paris"></option>
+                    <option value="Europe/Madrid"></option>
+                    <option value="Europe/Rome"></option>
+                    <option value="Europe/Stockholm"></option>
+                    <option value="America/New_York"></option>
+                    <option value="America/Chicago"></option>
+                    <option value="America/Denver"></option>
+                    <option value="America/Los_Angeles"></option>
+                    <option value="Asia/Tokyo"></option>
+                    <option value="Asia/Singapore"></option>
+                    <option value="Australia/Sydney"></option>
+                    <option value="UTC"></option>
+                </datalist>
+                <p class="form-hint">Schedule times and weekdays are interpreted in this timezone.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="surface form-section">
+        <div class="form-section-head">
+            <span class="step-badge" aria-hidden="true">2</span>
+            <div>
+                <h2 class="section-title">Schedule</h2>
+                <p class="section-sub">Measurement windows on weekdays, and how often to sample inside them.</p>
+            </div>
+        </div>
+
+        <div class="direction-note">
+            <div class="direction-item morning">
+                <span class="direction-icon" aria-hidden="true"><i class="fa-solid fa-sun"></i></span>
+                <div>
+                    <strong>Morning window</strong>
+                    <span>Measures origins <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i> destinations</span>
+                </div>
+            </div>
+            <div class="direction-item evening">
+                <span class="direction-icon" aria-hidden="true"><i class="fa-solid fa-moon"></i></span>
+                <div>
+                    <strong>Evening window</strong>
+                    <span>Measures destinations <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i> origins</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-6 col-lg-3">
+                <label for="morning-start" class="form-label">Morning start</label>
+                <input id="morning-start" name="morning_start" type="time" class="form-control" value="07:00" required>
+            </div>
+            <div class="col-6 col-lg-3">
+                <label for="morning-end" class="form-label">Morning end</label>
+                <input id="morning-end" name="morning_end" type="time" class="form-control" value="09:00" required>
+            </div>
+            <div class="col-6 col-lg-3">
+                <label for="evening-start" class="form-label">Evening start</label>
+                <input id="evening-start" name="evening_start" type="time" class="form-control" value="16:00" required>
+            </div>
+            <div class="col-6 col-lg-3">
+                <label for="evening-end" class="form-label">Evening end</label>
+                <input id="evening-end" name="evening_end" type="time" class="form-control" value="18:00" required>
+            </div>
+        </div>
+        <div class="row g-3 mt-1 align-items-end">
+            <div class="col-6 col-lg-3">
+                <label for="interval" class="form-label">Interval (minutes)</label>
+                <input id="interval" name="interval_minutes" type="number" class="form-control" min="1" step="1" value="15" required>
+            </div>
+            <div class="col-6 col-lg-9">
+                <div class="field-error" id="schedule-error" role="alert"></div>
+            </div>
+        </div>
+        <p class="form-hint mt-2 mb-0">Measurements run Monday to Friday inside these windows. Use whole minutes, e.g. 15 for a sample every quarter hour.</p>
+    </section>
+
+    <section class="surface form-section">
+        <div class="form-section-head">
+            <span class="step-badge" aria-hidden="true">3</span>
+            <div>
+                <h2 class="section-title">Places</h2>
+                <p class="section-sub">Add at least one origin and one destination. Every origin is measured against every destination.</p>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-6">
+                <div class="place-panel origins">
+                    <div class="place-panel-head">
+                        <div>
+                            <h3 class="place-panel-title">
+                                <span class="place-panel-dot" aria-hidden="true"></span>
+                                Origins
+                            </h3>
+                            <p class="place-panel-sub">Where the morning trip starts.</p>
+                        </div>
+                        <span class="count-badge" id="origins-count">0</span>
+                    </div>
+                    <div class="place-search">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
+                            <input id="origin-search" class="form-control" type="text" placeholder="Search for a place…" autocomplete="off" aria-label="Search places to add as an origin" aria-autocomplete="list" aria-controls="origin-suggestions" aria-expanded="false">
+                        </div>
+                        <div id="origin-suggestions" class="suggestions d-none" role="listbox" aria-label="Origin place suggestions"></div>
+                        <p id="origin-hint" class="form-hint" role="status" aria-live="polite">Type at least 2 characters to search for a place.</p>
+                    </div>
+                    <div id="origins-list" class="place-list"></div>
+                    <p id="origins-empty" class="place-empty">No origins added yet.</p>
+                    <div class="field-error" id="origins-error" role="alert"></div>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <div class="place-panel destinations">
+                    <div class="place-panel-head">
+                        <div>
+                            <h3 class="place-panel-title">
+                                <span class="place-panel-dot" aria-hidden="true"></span>
+                                Destinations
+                            </h3>
+                            <p class="place-panel-sub">Where the morning trip ends.</p>
+                        </div>
+                        <span class="count-badge" id="destinations-count">0</span>
+                    </div>
+                    <div class="place-search">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
+                            <input id="destination-search" class="form-control" type="text" placeholder="Search for a place…" autocomplete="off" aria-label="Search places to add as a destination" aria-autocomplete="list" aria-controls="destination-suggestions" aria-expanded="false">
+                        </div>
+                        <div id="destination-suggestions" class="suggestions d-none" role="listbox" aria-label="Destination place suggestions"></div>
+                        <p id="destination-hint" class="form-hint" role="status" aria-live="polite">Type at least 2 characters to search for a place.</p>
+                    </div>
+                    <div id="destinations-list" class="place-list"></div>
+                    <p id="destinations-empty" class="place-empty">No destinations added yet.</p>
+                    <div class="field-error" id="destinations-error" role="alert"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="form-actions">
+        <a class="btn btn-outline-secondary" href="/configs"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Cancel</a>
+        <button id="save-config" type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-floppy-disk me-2" aria-hidden="true"></i><span id="save-config-label">{{if .ConfigID}}Save changes{{else}}Create config{{end}}</span>
+        </button>
+    </div>
+</form>
+{{end}}

@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="auth-shell">
+    <section class="surface auth-card" aria-labelledby="login-title">
+        <img class="auth-logo" src="/static/favicon.svg" alt="" width="56" height="56">
+        <p class="eyebrow justify-content-center">Traffiqueu</p>
+        <h1 id="login-title">Sign in</h1>
+        {{if .OIDCEnabled}}
+        <p class="auth-text">Traffiqueu is a shared workspace. Continue with your Authelia account to view and manage traffic measurements.</p>
+        {{if .Error}}<div class="alert alert-danger text-start" role="alert">{{.Error}}</div>{{end}}
+        <a class="btn btn-primary btn-lg w-100" href="/api/auth/oidc/login?next={{.Next}}">
+            <i class="fa-solid fa-right-to-bracket me-2" aria-hidden="true"></i>Continue with Authelia
+        </a>
+        <p class="auth-foot">You will be redirected to your identity provider.</p>
+        {{else}}
+        <p class="auth-text">Local mode is active. Authentication is disabled, so you can go straight to the dashboard.</p>
+        {{if .Error}}<div class="alert alert-info text-start" role="alert">{{.Error}}</div>{{end}}
+        <a class="btn btn-primary btn-lg w-100" href="/">
+            <i class="fa-solid fa-gauge-high me-2" aria-hidden="true"></i>Open dashboard
+        </a>
+        <p class="auth-foot">Set <code>OIDC_ENABLED=true</code> and configure your provider to require sign-in.</p>
+        {{end}}
+    </section>
+</div>
+{{end}}

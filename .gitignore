@@ -1,0 +1,45 @@
+# Environment
+.env
+
+# Go build output and test artifacts
+/traffiqueu-server
+*.exe
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+/traffiqueu.db*
+/db/
+
+# Node / frontend
+node_modules/
+static/js/
+static/vendor/
+
+# Playwright
+playwright-report/
+playwright-report.zip
+playwright.local.config.ts
+test-results/
+blob-report/
+.playwright/
+
+# Temporary and tooling
+tmp/
+tools/
+.opencode/
+
+# Zensical build output
+site/
+docs/site/
+.cache/
+
+# OS / editor noise
+.DS_Store
+*.swp

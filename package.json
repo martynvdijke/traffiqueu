@@ -1,0 +1,34 @@
+{
+  "name": "traffiqueu",
+  "version": "0.0.0",
+  "description": "Traffic-aware driving time measurements via Google Routes API, with a server-rendered Go UI.",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "build:frontend": "node build.mjs",
+    "build:frontend:dev": "node build.mjs --dev",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "npx playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:martynvdijke/traffiqueu.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "7.3.1",
+    "bootstrap": "5.3.9"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.1",
+    "@semantic-release/changelog": "^8.0.0",
+    "@semantic-release/exec": "^8.0.0",
+    "@semantic-release/git": "^12.0.0",
+    "@semantic-release/github": "^13.0.0",
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.28.1",
+    "typescript": "^7.0.0"
+  }
+}

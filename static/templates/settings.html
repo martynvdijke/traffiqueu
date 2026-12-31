@@ -1,0 +1,116 @@
+{{define "content"}}
+<div class="page-head">
+    <p class="eyebrow"><i class="fa-solid fa-sliders" aria-hidden="true"></i>Defaults</p>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-sub">Global schedule defaults for scripts and newly created configs.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8">
+        <form id="settings-form" class="surface form-section" novalidate>
+            <div id="settings-alert" aria-live="polite"></div>
+
+            <div id="settings-loading" class="loading-panel-inline" role="status">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>Loading settings…</span>
+            </div>
+
+            <div id="settings-fields" class="d-none">
+                <div class="form-section-head">
+                    <span class="step-badge" aria-hidden="true"><i class="fa-solid fa-clock"></i></span>
+                    <div>
+                        <h2 class="section-title">Default schedule</h2>
+                        <p class="section-sub">Times are local to the timezone below. Measurement days are weekdays.</p>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label for="settings-timezone" class="form-label">Timezone</label>
+                        <input id="settings-timezone" name="timezone" type="text" class="form-control" list="timezone-list" placeholder="Europe/Amsterdam">
+                        <datalist id="timezone-list">
+                            <option value="Europe/Amsterdam"></option>
+                            <option value="Europe/Brussels"></option>
+                            <option value="Europe/London"></option>
+                            <option value="Europe/Berlin"></option>
+                            <option value="Europe/Paris"></option>
+                            <option value="Europe/Madrid"></option>
+                            <option value="Europe/Rome"></option>
+                            <option value="Europe/Stockholm"></option>
+                            <option value="America/New_York"></option>
+                            <option value="America/Chicago"></option>
+                            <option value="America/Denver"></option>
+                            <option value="America/Los_Angeles"></option>
+                            <option value="Asia/Tokyo"></option>
+                            <option value="Asia/Singapore"></option>
+                            <option value="Australia/Sydney"></option>
+                            <option value="UTC"></option>
+                        </datalist>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="settings-interval" class="form-label">Interval (minutes)</label>
+                        <input id="settings-interval" name="interval_minutes" type="number" class="form-control" min="1" step="1" required>
+                        <p class="form-hint">How often to measure inside each window.</p>
+                    </div>
+                </div>
+
+                <div class="direction-note mt-3">
+                    <div class="direction-item morning">
+                        <span class="direction-icon" aria-hidden="true"><i class="fa-solid fa-sun"></i></span>
+                        <div>
+                            <strong>Morning window</strong>
+                            <span>origins <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i> destinations</span>
+                        </div>
+                    </div>
+                    <div class="direction-item evening">
+                        <span class="direction-icon" aria-hidden="true"><i class="fa-solid fa-moon"></i></span>
+                        <div>
+                            <strong>Evening window</strong>
+                            <span>destinations <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i> origins</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mt-1">
+                    <div class="col-6 col-md-3">
+                        <label for="settings-morning-start" class="form-label">Morning start</label>
+                        <input id="settings-morning-start" name="morning_start" type="time" class="form-control" required>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="settings-morning-end" class="form-label">Morning end</label>
+                        <input id="settings-morning-end" name="morning_end" type="time" class="form-control" required>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="settings-evening-start" class="form-label">Evening start</label>
+                        <input id="settings-evening-start" name="evening_start" type="time" class="form-control" required>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="settings-evening-end" class="form-label">Evening end</label>
+                        <input id="settings-evening-end" name="evening_end" type="time" class="form-control" required>
+                    </div>
+                </div>
+                <div class="field-error mt-2" id="settings-error" role="alert"></div>
+
+                <div class="form-actions form-actions-inline">
+                    <button id="save-settings" type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-floppy-disk me-2" aria-hidden="true"></i><span id="save-settings-label">Save defaults</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <aside class="surface info-card">
+            <div class="info-icon" aria-hidden="true"><i class="fa-solid fa-lightbulb"></i></div>
+            <h2 class="section-title">How defaults work</h2>
+            <p class="section-sub">New configs inherit this schedule and timezone when they are created. Each config keeps its own copy afterwards, so changing these defaults will not rewrite existing configs.</p>
+            <ul class="info-list">
+                <li><i class="fa-solid fa-sun" aria-hidden="true"></i><span>Morning measures <strong>origins → destinations</strong>.</span></li>
+                <li><i class="fa-solid fa-moon" aria-hidden="true"></i><span>Evening measures <strong>destinations → origins</strong>.</span></li>
+                <li><i class="fa-solid fa-calendar-week" aria-hidden="true"></i><span>Only weekdays are measured, inside the two windows.</span></li>
+            </ul>
+        </aside>
+    </div>
+</div>
+{{end}}

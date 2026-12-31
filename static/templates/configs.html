@@ -1,0 +1,26 @@
+{{define "content"}}
+<div class="page-head d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3">
+    <div>
+        <p class="eyebrow"><i class="fa-solid fa-route" aria-hidden="true"></i>Routes</p>
+        <h1 class="page-title">Configs</h1>
+        <p class="page-sub">Each config pairs a set of origins with destinations and a weekday schedule.</p>
+    </div>
+    <a class="btn btn-primary" href="/configs/new"><i class="fa-solid fa-plus me-2" aria-hidden="true"></i>New config</a>
+</div>
+
+<div id="configs-alert" aria-live="polite"></div>
+
+<div id="configs-loading" class="loading-panel surface" role="status">
+    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+    <span>Loading configs…</span>
+</div>
+
+<section id="configs-empty" class="empty-state surface d-none" aria-labelledby="configs-empty-title">
+    <div class="empty-icon" aria-hidden="true"><i class="fa-solid fa-route"></i></div>
+    <h2 class="empty-title" id="configs-empty-title">No configs yet</h2>
+    <p class="empty-text">Create a config with your origins and destinations. Traffiqueu will measure morning and evening drive times on the schedule you choose.</p>
+    <a class="btn btn-primary mt-3" href="/configs/new"><i class="fa-solid fa-plus me-2" aria-hidden="true"></i>New config</a>
+</section>
+
+<div id="configs-list" class="row g-4"></div>
+{{end}}
